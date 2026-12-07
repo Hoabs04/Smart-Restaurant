@@ -186,8 +186,14 @@ Truy cập ứng dụng tại `http://localhost:3000`.
 ### Cách 2: Khởi chạy bằng Docker Compose (PostgreSQL 16 + Next.js App)
 ```bash
 docker compose up -d --build
-docker compose exec app npm run db:seed
 docker compose ps
+```
+Nạp dữ liệu mẫu (Seed Data) vào PostgreSQL trong Docker (dùng container tạm `node:24-alpine` vì image Standalone của `app` không chứa `tsx` và `src/`):
+```bash
+docker run --rm --network smart-restaurant_default --env-file .env \
+  -e NODE_ENV=production -e SEED_DEFAULT_PASSWORD="YourStrongSeedPassword@2026" \
+  -v "$(pwd):/work" -w /work node:24-alpine \
+  sh -c "npm install && npx prisma generate && npx -y tsx scripts/seed.ts"
 ```
 
 ---
@@ -217,7 +223,9 @@ npm test
 
 ## 9. Hướng dẫn Triển khai Production trên AWS
 
-1. **Mạng VPC:** Public Subnet (`10.0.1.0/24`) cho EC2 + Nginx; 2 Private Subnets (`10.0.10.0/24`, `10.0.11.0/24`) cho Amazon RDS Multi-AZ.
+> Xem hướng dẫn triển khai chi tiết từng bước (AWS EC2, Docker Compose, Nginx, SSL, S3, Troubleshooting) tại [`DEPLOY.md`](./DEPLOY.md) và tổng quan hệ thống tại [`OVERVIEW.md`](./OVERVIEW.md).
+
+1. **Mạng VPC:** Public Subnet (`10.0.1.0/24`) cho EC2 + Nginx; 2 Private Subnets (`10.0.10.0/24`, `10.0.11.0/24`) cho Amazon RDS Multi-AZ (hoặc triển khai Docker PostgreSQL nội bộ trên EC2 kèm Security Group mở `22`, `80`, `443`).
 2. **Security Groups:** EC2 chỉ mở TCP `80/443` (và `22` cho IP quản trị); RDS chỉ nhận TCP `5432` từ Security Group của EC2.
 3. **Amazon RDS (PostgreSQL 16) & Migrations:**
    ```bash
@@ -231,7 +239,8 @@ npm test
    sudo certbot --nginx -d your-domain.com
    docker build -t smart-restaurant-app .
    docker run -d --name smart-restaurant-app --restart always -p 3000:3000 --env-file .env smart-restaurant-app
-   SEED_DEFAULT_PASSWORD="YourStrongSeedPassword@2026" docker exec -it smart-restaurant-app npm run db:seed
+   # Chạy seed từ host hoặc container tạm node:24-alpine (image standalone không chứa tsx/src/)
+   NODE_ENV=production SEED_DEFAULT_PASSWORD="YourStrongSeedPassword@2026" npx -y tsx scripts/seed.ts
    ```
 
 ---
